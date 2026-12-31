@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ролл джунглей</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<style>
+:root{
+  --bg1:#0a0616; --bg2:#141233; --panel:rgba(22,20,52,.85); --panel2:rgba(30,27,70,.9);
+  --line:#3a3570; --acc:#7ddcff; --acc2:#aee9ff; --txt:#e6e2ff; --dim:#9a93c9;
+  --gold:#ffd24d; --ok:#6ee78c; --bad:#ff6c8a;
+}
+*{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:"PT Sans",Arial,sans-serif; color:var(--txt); min-height:100vh;
+  background:radial-gradient(120% 90% at 20% 0%,#1b1650 0%,var(--bg2) 40%,var(--bg1) 100%);
+  overflow-x:hidden}
+#bg{position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden}
+.star{position:absolute; width:2px; height:2px; border-radius:50%; background:#fff; opacity:.7; animation:tw 3s infinite alternate}
+@keyframes tw{from{opacity:.15}to{opacity:.85}}
+.planet{position:absolute; border-radius:50%; filter:blur(.4px); animation:drift 60s linear infinite alternate}
+@keyframes drift{from{transform:translate(0,0)}to{transform:translate(60px,-40px)}}
+#balloon-layer{position:fixed; inset:0; z-index:35; pointer-events:none}
+.balloon{position:absolute; width:58px; height:58px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  font-weight:bold; font-size:14px; color:#132; pointer-events:auto; cursor:pointer; box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.balloon.usd{background:radial-gradient(circle at 32% 28%,#ffe58a,#e8a920)}
+.balloon.eur{background:radial-gradient(circle at 32% 28%,#9fdcff,#3f9ddc)}
+@keyframes rise{from{transform:translateY(110vh) rotate(-6deg)}to{transform:translateY(-20vh) rotate(8deg)}}
+.wrap{position:relative; z-index:2; max-width:600px; margin:0 auto; padding:12px 12px 60px}
+.topbar{display:flex; align-items:center; justify-content:space-between; margin-bottom:6px}
+.gtitle{font-size:19px; font-weight:bold; color:var(--acc2); letter-spacing:.04em}
+#btn-admin{width:42px; height:42px; border-radius:50%; border:2px solid var(--line); background:linear-gradient(180deg,#7a8496,#3c4453);
+  color:#e8f0f8; font-size:19px; cursor:pointer; box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.stats{display:flex; justify-content:space-between; gap:8px; padding:6px 2px 10px; font-size:14px; color:var(--dim); flex-wrap:wrap}
+.stats b{color:var(--acc2)}
+.tabs{display:flex; gap:6px; overflow-x:auto; padding-bottom:8px; scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{padding:8px 14px; border-radius:999px; border:1px solid var(--line); background:rgba(20,18,50,.7);
+  color:var(--dim); font-size:13px; cursor:pointer; white-space:nowrap}
+.tab.on{border-color:var(--acc); color:var(--acc2); background:rgba(60,55,130,.6)}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:20px 14px 18px; text-align:center}
+#res-num{font-size:clamp(34px,10vw,54px); font-weight:bold; min-height:58px; word-break:break-all; text-shadow:0 0 18px currentColor; transition:color .2s}
+#res-num.idle{color:#4a4579; text-shadow:none}
+#res-rar{margin-top:8px; font-size:19px; font-weight:bold; letter-spacing:.06em}
+#res-chance{margin-top:12px; color:var(--dim); font-size:13px}
+#res-reward{margin-top:6px; color:var(--gold); font-size:15px; min-height:20px}
+.rollrow{display:flex; gap:10px; margin-top:16px; align-items:stretch; justify-content:center}
+#btn-roll{flex:1 1 auto; max-width:300px; padding:18px 10px; border-radius:16px; border:2px solid var(--acc); background:#070610;
+  color:var(--acc2); font-size:20px; font-weight:bold; letter-spacing:.12em; cursor:pointer;
+  box-shadow:0 0 22px rgba(125,220,255,.25), inset 0 0 18px rgba(125,220,255,.08)}
+#btn-roll:active{transform:scale(.97)} #btn-roll:disabled{opacity:.5}
+.side{width:56px; border-radius:16px; border:2px solid #2c2954; background:#0d0c20; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:4px; color:#57519a; font-size:10px; text-align:center; cursor:default}
+.hint{margin-top:10px; font-size:12px; color:var(--dim)}
+.chips{display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-top:8px}
+.chip{font-size:12px; padding:5px 10px; border-radius:999px; border:1px solid var(--gold); color:var(--gold); background:rgba(60,45,10,.5)}
+.eventbar{display:none; margin:8px 0; padding:9px 12px; border-radius:12px; border:1px solid var(--gold);
+  background:rgba(60,45,10,.55); color:var(--gold); font-size:13px; font-weight:bold; text-align:center}
+.sec{margin-top:14px}
+.sec h3{font-size:16px; color:var(--acc2); margin-bottom:8px}
+.item{border:1px solid var(--line); background:var(--panel); border-radius:14px; padding:12px; margin-bottom:10px}
+.item .ttl{font-weight:bold; font-size:15px}
+.item .sub{font-size:12px; color:var(--dim); margin-top:3px}
+.brow{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px}
+.buy{padding:9px 14px; border-radius:10px; border:1px solid var(--ok); color:#0a2010; background:var(--ok); font-weight:bold; font-size:13px; cursor:pointer}
+.buy:disabled{opacity:.4}
+.buy.gold{border-color:var(--gold); background:var(--gold)}
+table.t{width:100%; border-collapse:collapse; font-size:14px}
+table.t th{color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.07em; text-align:left; padding:7px 6px; border-bottom:1px solid var(--line)}
+table.t td{padding:8px 6px; border-bottom:1px solid rgba(58,53,112,.5)}
+.dot{display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:8px; vertical-align:middle; box-shadow:0 0 8px currentColor}
+.prow{display:flex; justify-content:space-between; align-items:center; border:1px solid var(--line); border-left:4px solid var(--hc,#3a3570);
+  background:var(--panel); border-radius:12px; padding:10px 12px; margin-bottom:8px}
+.prow.me{border-color:var(--gold)}
+.panel{position:fixed; inset:0; z-index:45; display:none; overflow-y:auto; background:rgba(6,5,18,.94); padding:18px 14px 60px}
+.panel.show{display:block}
+.panel h2{color:var(--acc2); margin-bottom:12px; font-size:20px}
+.pclose{position:fixed; top:12px; right:14px; z-index:50; width:40px; height:40px; border-radius:50%;
+  border:1px solid var(--line); background:var(--panel2); color:var(--txt); font-size:20px; cursor:pointer}
+input.f{width:100%; padding:11px 12px; border-radius:12px; border:1px solid var(--line); background:#0d0c20; color:var(--txt); font-size:15px}
+.btn{padding:11px 16px; border-radius:12px; border:1px solid var(--acc); background:rgba(60,55,130,.55); color:var(--acc2); font-size:14px; font-weight:bold; cursor:pointer; margin-top:8px}
+.btn.red{border-color:var(--bad); color:var(--bad); background:rgba(70,20,35,.5)}
+.btn.gold{border-color:var(--gold); color:var(--gold); background:rgba(70,55,10,.5)}
+.btn.small{padding:7px 10px; font-size:12px; margin-top:0}
+.abody{position:relative; z-index:3; max-width:600px; margin:0 auto}
+.abody h2{color:#dfe7f0; margin-bottom:10px}
+.abody .item{background:#1c2430; border-color:#3c4a5c}
+.mrow{display:flex; gap:6px; flex-wrap:wrap; margin-top:6px}
+#ban-screen{position:fixed; inset:0; z-index:70; display:none; flex-direction:column; align-items:center; justify-content:center;
+  background:rgba(4,2,14,.96); text-align:center; padding:24px}
+#ban-screen h1{color:var(--bad); font-size:34px; margin-bottom:10px}
+#ban-screen p{color:var(--dim); margin-bottom:18px}
+#screen-name{position:fixed; inset:0; z-index:60; display:none; flex-direction:column; align-items:center; justify-content:center; background:rgba(6,5,18,.97); padding:24px}
+#screen-name.show{display:flex}
+#overlay{position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; flex-direction:column; gap:8px; background:rgba(4,3,16,.85)}
+#overlay.show{display:flex; animation:fadein .2s}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+#qmark{font-size:104px; font-weight:bold; color:var(--acc2); text-shadow:0 0 40px rgba(125,220,255,.8); animation:pulse .7s infinite alternate}
+@keyframes pulse{from{transform:scale(.92); opacity:.55}to{transform:scale(1.12); opacity:1}}
+#cycnum{font-size:28px; font-weight:bold; font-variant-numeric:tabular-nums}
+#gold-layer{position:fixed; inset:0; z-index:65; pointer-events:none; display:none; overflow:hidden}
+.coin{position:absolute; top:-40px; width:22px; height:22px; border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#fff2b0,#e8a920); animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(340deg)}}
+#wheelbox{position:relative; width:250px; height:250px; margin:14px auto}
+#wheel{width:250px; height:250px; border-radius:50%; border:4px solid var(--gold);
+  background:conic-gradient(#2f6d4f 0 45deg,#7a2a3a 45deg 90deg,#2f6d4f 90deg 135deg,#7a2a3a 135deg 180deg,#2f6d4f 180deg 225deg,#7a2a3a 225deg 270deg,#2f6d4f 270deg 315deg,#7a2a3a 315deg 360deg);
+  transition:transform 3.2s cubic-bezier(.15,.75,.25,1)}
+#wptr{position:absolute; top:-8px; left:50%; transform:translateX(-50%); font-size:22px; color:var(--gold)}
+.achv{border:1px solid var(--line); border-radius:12px; padding:9px 12px; margin-bottom:8px; background:var(--panel)}
+.achv.done{border-color:var(--gold)}
+.achv .t{font-weight:bold; font-size:14px} .achv .s{font-size:12px; color:var(--dim)}
+.themecard{border:1px solid var(--line); border-radius:14px; padding:12px; margin-bottom:10px; background:var(--panel)}
+.reb{border:1px solid var(--line); border-radius:14px; padding:12px; margin-bottom:10px; background:var(--panel)}
+.reb.done{border-color:var(--gold)}
+.invslot{display:inline-flex; width:54px; height:54px; border-radius:12px; border:1px dashed var(--line); align-items:center; justify-content:center; margin:2px; font-size:20px; background:rgba(10,9,28,.6)}
+.artbtn{padding:6px 10px; border-radius:8px; border:1px solid var(--acc); color:var(--acc2); background:rgba(60,55,130,.5); font-size:12px; cursor:pointer; margin:2px}
+.footer{margin-top:22px; text-align:center; color:var(--dim); font-size:12px}
+#toast{position:fixed; left:50%; bottom:80px; transform:translateX(-50%); z-index:80; background:var(--panel2);
+  border:1px solid var(--line); color:var(--txt); padding:10px 16px; border-radius:12px; font-size:14px; display:none; max-width:88vw; text-align:center}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<div id="balloon-layer"></div>
+<div id="gold-layer"></div>
+
+<div class="wrap">
+  <div class="topbar">
+    <div class="gtitle">🌿 Ролл джунглей</div>
+    <button id="btn-admin" title="Админ-панель">🛡</button>
+  </div>
+  <div class="stats">
+    <span>Заработок: <b id="s-money">$0</b></span>
+    <span>Евро: <b id="s-euro">€0</b></span>
+    <span>Роллов: <b id="s-rolls">0</b></span>
+  </div>
+  <div class="eventbar" id="eventbar"></div>
+  <div class="tabs" id="tabs"></div>
+  <div id="tab-body"></div>
+</div>
+
+<div id="screen-name">
+  <div class="gtitle" style="font-size:26px; margin-bottom:14px">🌿 Ролл джунглей</div>
+  <p style="color:var(--dim); margin-bottom:14px; text-align:center">Придумай имя игрока</p>
+  <input class="f" id="inp-name" maxlength="16" placeholder="Имя игрока" style="max-width:280px">
+  <button class="btn" id="btn-enter">Войти</button>
+</div>
+
+<div id="ban-screen">
+  <h1>Вы забанены</h1>
+  <p id="ban-info"></p>
+  <button class="btn" id="btn-switch">Сменить игрока</button>
+</div>
+
+<div id="overlay"><div id="qmark">?</div><div id="cycnum"></div></div>
+
+<div id="admin-panel" class="panel">
+  <button class="pclose" data-close="admin-panel">✕</button>
+  <div class="abody" id="admin-body"></div>
+</div>
+
+<div id="wheel-panel" class="panel">
+  <button class="pclose" data-close="wheel-panel">✕</button>
+  <div class="abody" id="wheel-body"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+const firebaseConfig = {
+  apiKey: "AIzaSyCXcORogGkF8TVii49u8YWDxqdWztLB6rc",
+  authDomain: "rngdzhungli.firebaseapp.com",
+  databaseURL: "https://rngdzhungli-default-rtdb.firebaseio.com",
+  projectId: "rngdzhungli",
+  storageBucket: "rngdzhungli.firebasestorage.app",
+  messagingSenderId: "675582898859",
+  appId: "1:675582898859:web:0cf1a88b883c0b289e7dee",
+  measurementId: "G-MDV27R1F7B"
+};
+let db = null;
+try {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+} catch(e){ console.warn('облако недоступно', e); }
+
+/* ---------- данные ---------- */
+const RARS = [
+ {id:'common',  name:'Обычный',      min:1,        max:20,        p:79.0,  c:'#58e07a', r:[0.1,1.5]},
+ {id:'uncommon',name:'Необычный',    min:21,       max:100,       p:15.0,  c:'#4dd8ff', r:[2,12]},
+ {id:'rare',    name:'Редкий',       min:101,      max:1000,      p:4.4,   c:'#b06cff', r:[15,90]},
+ {id:'epic',    name:'Эпический',    min:1001,     max:10000,     p:1.1,   c:'#ff6cd8', r:[120,700]},
+ {id:'legend',  name:'Легендарный',  min:10001,    max:100000,    p:0.35,  c:'#ffae42', r:[900,5000]},
+ {id:'mythic',  name:'Мифический',   min:100001,   max:1000000,   p:0.10,  c:'#ff4d4d', r:[7000,35000]},
+ {id:'divine',  name:'Божественный', min:1000001,  max:999999999, p:0.012, c:'#c77dff', r:[60000,300000]},
+ {id:'jackpot', name:'ДЖЕКПОТ',      min:1000000000, max:999999999999, p:0.003, c:'rainbow', r:[1000000000,0]}
+];
+const ARTS = [
+ {id:'clover', n:'Клеверный лист',  m:1,  luck:1.1,  ic:'🍀'},
+ {id:'panther',n:'Око пантеры',     m:1.25,luck:1,   ic:'👁'},
+ {id:'fang',   n:'Клык ягуара',     m:1,  luck:1.5,  ic:'🦷'},
+ {id:'mask',   n:'Маска шамана',    m:2,  luck:1,    ic:'🎭'},
+ {id:'liana',  n:'Сердце липаны',   m:3,  luck:1,    ic:'💚'},
+ {id:'crown',  n:'Корона вождя',    m:1,  luck:5,    ic:'👑'},
+ {id:'king',   n:'Король джунглей', m:8,  luck:1,    ic:'🐆'},
+ {id:'storm',  n:'Тотем бури',      m:1,  luck:12,   ic:'⚡'},
+ {id:'planet', n:'Сердце планеты',  m:15, luck:1,    ic:'🌍'}
+];
+const BOXES = [
+ {id:'vine', name:'Лозовый сундук', price:40, drop:[['clover',50],['panther',27],['fang',15],['mask',8]]},
+ {id:'shaman', name:'Сундук шамана', price:400, drop:[['panther',26],['fang',26],['mask',22],['liana',16],['crown',8],['king',2]]},
+ {id:'relic', name:'Золотая реликвия', price:4000, drop:[['mask',20],['liana',30],['crown',22],['king',16],['storm',9],['planet',3]]}
+];
+const THEMES = [
+ {id:'jungle', name:'Джунгли', price:0, perk:'—', mm:1, lm:1},
+ {id:'night',  name:'Полночь', price:250000, perk:'деньги ×1.05', mm:1.05, lm:1},
+ {id:'magma',  name:'Магма', price:2500000, perk:'деньги ×1.1', mm:1.1, lm:1},
+ {id:'sky',    name:'Небеса', price:25000000, perk:'удача ×1.1', mm:1, lm:1.1}
+];
+const UPGS = [
+ {id:'machete', n:'Мачете',        d:'+6% денег за ролл',   base:4,      g:2.2, max:12, k:'money', v:0.06},
+ {id:'boots',   n:'Ботинки следопыта', d:'+8% денег',      base:12,     g:2.3, max:10, k:'money', v:0.08},
+ {id:'totem',   n:'Тотем урожая',  d:'+12% денег',          base:60,     g:2.4, max:8,  k:'money', v:0.12},
+ {id:'spear',   n:'Копьё вождя',   d:'+20% денег',          base:400,    g:2.5, max:7,  k:'money', v:0.2},
+ {id:'crownl',  n:'Корона лиан',   d:'+30% денег',          base:3500,   g:2.55,max:6,  k:'money', v:0.3},
+ {id:'heart',   n:'Сердце джунглей', d:'+50% денег',        base:30000,  g:2.6, max:5,  k:'money', v:0.5},
+ {id:'bones',   n:'Кости шамана',  d:'+4% удачи',           base:8,      g:2.2, max:15, k:'luck', v:0.04},
+ {id:'owl',     n:'Глаз совы',     d:'+6% удачи',           base:50,     g:2.3, max:10, k:'luck', v:0.06},
+ {id:'feather', n:'Перо кетцаль',  d:'+10% удачи',          base:500,    g:2.4, max:8,  k:'luck', v:0.10},
+ {id:'tiger',   n:'Зуб тигра',     d:'+15% удачи',          base:5000,   g:2.5, max:6,  k:'luck', v:0.15},
+ {id:'eye',     n:'Око джекпота',  d:'+25% удачи',          base:60000,  g:2.6, max:5,  k:'luck', v:0.25},
+ {id:'elders',  n:'Маска предков', d:'+40% удачи',          base:500000, g:2.7, max:3,  k:'luck', v:0.40},
+ {id:'exch',    n:'Обменник лиан', d:'+€ шанс с редких роллов', base:100,g:2.3, max:8,  k:'euro', v:0.5},
+ {id:'fingers', n:'Ловкие пальцы', d:'−8% задержки ролла',  base:15,     g:2.2, max:10, k:'speed', v:0.08},
+ {id:'wind',    n:'Дух ветра',     d:'−12% задержки ролла', base:200,    g:2.4, max:8,  k:'speed', v:0.12},
+ {id:'auto',    n:'Авто-кликер',   d:'открывает авто-роллы',base:800,    g:2.0, max:1,  k:'auto', v:1},
+ {id:'dupe',    n:'Дублирующий тотем', d:'шанс € с редких ×2', base:10000,g:2.5, max:5,  k:'eurom', v:1},
+ {id:'goldv',   n:'Золотая лиана', d:'шары ивентов дают ×2', base:100000, g:2.5, max:3, k:'balm', v:1}
+];
+const REB = [
+ {rolls:100,   mult:2},
+ {rolls:500,   mult:3.5},
+ {rolls:2000,  mult:6},
+ {rolls:7500,  mult:10},
+ {rolls:25000, mult:17}
+];
+const RANKS = [
+ {t:0,n:'Новичок джунглей'},{t:200,n:'Следопыт'},{t:2000,n:'Охотник'},
+ {t:25000,n:'Шаман'},{t:250000,n:'Вождь'},{t:2500000,n:'Легенда джунглей'},{t:25000000,n:'Король джунглей'}
+];
+const PROMOS = {
+ 'JX2K-9QWD-7MTA':100,'K4PV-8ZRN-2FXE':100,'D7BH-5QLT-6YGM':100,
+ 'W3RT-6NKC-9PZD':500,'M8YF-2XHB-4QLV':500,'T5DN-7JWR-1KPS':500,
+ 'QK9M-4TZB-8WXR':2000,'HN6F-3PYD-5LVK':2000,'Z2WT-8QMJ-7XCB':2000,
+ 'BX8Q-2MKT-6WZP':25000,'GL4T-9YRN-3KDV':25000,
+ 'ZZK7-QM4T-9WXV':250000
+};
+const ADMIN_CODE = '1337';
+const EVENTS_DEF = {
+ storm:{n:'⚡ Шторм удачи', min:5},
+ gold:{n:'💰 Золотой дождь', min:5},
+ euro:{n:'€ Евровспышка', min:5},
+ chaos:{n:'🌀 Хаос-ролл', min:3},
+ flies:{n:'✨ Светлячки', min:3},
+ frenzy:{n:'🔥 Бешенство', min:3},
+ abuse:{n:'☠ АДМИН АБЬЮЗ', min:3}
+};
+const EX_BUY = 500, EX_SELL = 450;
+
+/* ---------- состояние ---------- */
+let myName = '', S = null, playersSnap = {}, events = {}, wheelInfo = null, resetTs = 0;
+let tab = 'roll', lastRoll = 0, sessionStart = Date.now(), autoTimer = null, balloonTimer = null;
+const $ = id => document.getElementById(id);
+function fmt(n){
+  n = Number(n)||0;
+  if (n > 0 && n < 1) return n.toFixed(2);
+  const i = Math.floor(n);
+  let s = String(Math.round(i)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+  const d = n - i;
+  if (d > 0 && n < 100) s += ',' + Math.round(d*100).toString().padStart(2,'0');
+  return s;
+}
+function fmtShort(n){
+  n = Number(n)||0;
+  if (n >= 1e12) return (n/1e12).toFixed(1)+' трлн';
+  if (n >= 1e9) return (n/1e9).toFixed(1)+' млрд';
+  if (n >= 1e6) return (n/1e6).toFixed(1)+' млн';
+  if (n >= 1e4) return (n/1e3).toFixed(1)+' тыс';
+  return fmt(n);
+}
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',2600); }
+function buzz(ms){ try{ navigator.vibrate && navigator.vibrate(ms); }catch(e){} }
+function beep(freq, dur, type){
+  try{
+    const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
+    if(!beep.ctx) beep.ctx = new AC();
+    const o = beep.ctx.createOscillator(), g = beep.ctx.createGain();
+    o.type = type||'sine'; o.frequency.value = freq; o.connect(g); g.connect(beep.ctx.ctx||beep.ctx.destination);
+    beep.ctx.destination && g.connect(beep.ctx.destination);
+    g.gain.value = 0.08; o.start(); o.stop(beep.ctx.currentTime + (dur||0.1));
+  }catch(e){}
+}
+
+/* ---------- вычисления ---------- */
+function upgLvl(id){ return (S && S.upgrades && S.upgrades[id]) || 0; }
+function upgPrice(u){ return Math.round(u.base * Math.pow(u.g, upgLvl(u.id))); }
+function artMult(kind){
+  let m = 1;
+  if (S && S.equipped) for (const id of S.equipped){
+    const a = ARTS.find(x=>x.id===id); if(!a) continue;
+    if (kind==='money' && a.m>1) m*=a.m;
+    if (kind==='luck' && a.luck>1) m*=a.luck;
+  }
+  return m;
+}
+function luckPct(){
+  let p = 0;
+  for (const u of UPGS) if (u.k==='luck') p += u.v*upgLvl(u.id);
+  return p;
+}
+function moneyPct(){
+  let p = 0;
+  for (const u of UPGS) if (u.k==='money') p += u.v*upgLvl(u.id);
+  return p;
+}
+function now(){ return Date.now(); }
+function evOn(k){ return events[k] && events[k] > now(); }
+function moneyMult(){
+  let m = 1 + moneyPct();
+  m *= artMult('money');
+  const th = THEMES.find(t=>t.id===(S&&S.theme)) || THEMES[0];
+  m *= th.mm;
+  if (S && S.buffs && S.buffs.m > now()) m *= 2;
+  if (evOn('storm')) m *= 2;
+  if (evOn('gold')) m *= 3;
+  if (evOn('abuse')) m *= 10;
+  if (evOn('chaos')) m *= (Math.random()<0.5 ? 0.5 : 3);
+  return m;
+}
+function luckMult(){
+  let m = (1 + luckPct()) * artMult('luck');
+  const th = THEMES.find(t=>t.id===(S&&S.theme)) || THEMES[0];
+  m *= th.lm;
+  if (S && S.buffs && S.buffs.l > now()) m *= 1.5;
+  if (evOn('storm')) m *= 2;
+  if (evOn('chaos')) m *= 2;
+  if (evOn('abuse')) m *= 25;
+  if (S && S.rebirth>0) m *= (1 + REB[Math.min(S.rebirth-1, REB.length-1)].mult*0.05);
+  return m;
+}
+function rebirthMult(){ return S && S.rebirth>0 ? REB[Math.min(S.rebirth-1, REB.length-1)].mult : 1; }
+function rollCooldown(){
+  let cd = 1400;
+  for (const u of UPGS) if (u.k==='speed') cd *= (1 - u.v*upgLvl(u.id));
+  if (evOn('frenzy')) cd *= 0.2;
+  if (evOn('abuse')) cd *= 0.12;
+  return Math.max(140, Math.round(cd));
+}
+function euroChance(){
+  let p = 0.4;
+  for (const u of UPGS) if (u.k==='euro') p += u.v*upgLvl(u.id);
+  let m = 1;
+  for (const u of UPGS) if (u.k==='eurom') m *= (1+upgLvl(u.id));
+  p *= m;
+  if (evOn('euro')) p *= 5;
+  if (evOn('abuse')) p *= 3;
+  return Math.min(p, 30);
+}
+function pickRarity(){
+  const lm = luckMult();
+  const weights = RARS.map((r,i)=> i===0 ? r.p : r.p * lm);
+  const total = weights.reduce((a,b)=>a+b,0);
+  let x = Math.random()*total;
+  for (let i=0;i<RARS.length;i++){ x -= weights[i]; if (x<=0) return RARS[i]; }
+  return RARS[0];
+}
+function rollNumber(r){ return Math.floor(r.min + Math.random()*(r.max - r.min + 1)); }
+function rollReward(r, num){
+  if (r.id==='jackpot') return 1e9 + num*7;
+  const base = r.r[0] + Math.random()*(r.r[1]-r.r[0]);
+  return Math.max(0.05, base * moneyMult() * rebirthMult());
+}
+
+/* ---------- облако ---------- */
+function ref(){ return db.ref('players/'+myName); }
+function dbSafe(){ return db; }
+function addMoney(delta){
+  if (!myName) return;
+  ref().child('money').transaction(v=> (Number(v)||0) + delta);
+}
+function addEuro(delta){
+  if (!myName) return;
+  ref().child('euro').transaction(v=> (Number(v)||0) + delta);
+}
+function setField(path, val){ if (myName) ref().child(path).set(val); }
+function watchAll(){
+  db.ref('meta/reset').on('value', s=>{
+    const t = s.val()||0;
+    if (resetTs && t > resetTs){
+      localStorage.removeItem('rng_name'); location.reload(); return;
+    }
+    resetTs = t;
+  });
+  db.ref('meta/events').on('value', s=>{ events = s.val()||{}; renderEvents(); });
+  db.ref('meta/wheel').on('value', s=>{ wheelInfo = s.val(); renderEvents(); });
+  db.ref('meta/duel').on('value', s=>{ duel = s.val()||{status:'none'}; renderDuel(); });
+  db.ref('players').on('value', s=>{ playersSnap = s.val()||{}; if(tab==='top') renderTab(); });
+}
+function enterGame(name){
+  myName = name; localStorage.setItem('rng_name', name);
+  db.ref('players/'+name).once('value').then(s=>{
+    if (s.exists()){
+      S = s.val();
+      if (!S.equipped) S.equipped = [];
+      if (!S.promoUsed) S.promoUsed = {};
+      if (!S.buffs) S.buffs = {};
+      ensureState(S);
+    } else {
+      S = {money:0, euro:0, rolls:0, best:0, upgrades:{}, arts:[], equipped:[], promoUsed:{}, buffs:{}, rebirth:0, theme:'jungle', daily:{last:0,streak:0}, ach:[], ban:null, created:Date.now()};
+      ensureState(S);
+      db.ref('players/'+name).set(S);
+    }
+    localStorage.setItem('rng_last', name);
+    sessionMoney = S.money || 0;
+    $('screen-name').classList.remove('show');
+    watchAll();
+    db.ref('players/'+name).on('value', s2=>{
+      if (!s2.exists()){ wipeLocal(); return; }
+      S = s2.val();
+      if (!S.equipped) S.equipped = [];
+      ensureState(S);
+      renderAll(); checkBan();
+    });
+    renderAll();
+  });
+}
+function wipeLocal(){
+  db.ref('players/'+myName).off(); localStorage.removeItem('rng_name');
+  myName=''; S=null; $('screen-name').classList.add('show'); $('ban-screen').style.display='none';
+}
+function checkBan(){
+  const b = S && S.ban;
+  const scr = $('ban-screen');
+  if (b && (b==='forever' || (b.until||0) > now())){
+    scr.style.display='flex';
+    $('ban-info').textContent = b==='forever' ? 'Бан навсегда. Обратись к администратору.'
+      : 'Временный бан. Осталось ' + Math.ceil(((b.until||0)-now())/60000) + ' мин.';
+    if (b!=='forever' && (b.until||0) <= now()) { scr.style.display='none'; }
+  } else scr.style.display='none';
+}
+function banned(){ const b = S && S.ban; return !!(b && (b==='forever' || (b.until||0) > now())); }
+
+/* ---------- ролл ---------- */
+function doRoll(){
+  if (!S || banned()) return;
+  const t = now();
+  if (t - lastRoll < rollCooldown()) return;
+  lastRoll = t;
+  const r = pickRarity();
+  let num = rollNumber(r);
+  const reward = rollReward(r, num);
+  $('overlay').classList.add('show');
+  let cyc = 0;
+  const iv = setInterval(()=>{
+    $('cycnum').textContent = fmt(Math.floor(Math.random()*999999)+1);
+    if (++cyc > 9){
+      clearInterval(iv);
+      $('overlay').classList.remove('show');
+      showResult(r, num, reward);
+    }
+  }, 60);
+}
+function showResult(r, num, reward){
+  const el = $('res-num'), rr = $('res-rar'), rc = $('res-chance'), rw = $('res-reward');
+  if (r.id==='jackpot'){
+    el.style.color = '#ffd24d'; el.textContent = fmt(num);
+    rr.textContent = '✦ ДЖЕКПОТ ✦'; rr.style.color = '#ffd24d';
+    goldRain(); beep(880,0.5); setTimeout(()=>beep(1320,0.6),200); buzz([80,60,80,60,200]);
+  } else {
+    el.style.color = r.c; el.textContent = fmt(num);
+    rr.textContent = r.name; rr.style.color = r.c;
+    beep(r.id==='common'?300:520+rarsIdx(r)*60, 0.08);
+    if (['legend','mythic','divine'].includes(r.id)) buzz(60);
+  }
+  rc.textContent = 'шанс: 1 в ' + fmt(Math.max(1, Math.round(100/RARS.find(x=>x.id===r.id).p)));
+  rw.textContent = '+' + fmt(reward) + ' $';
+  history.push({n:num, r:r.name, w:reward, c:r.c});
+  if (history.length > 40) history.shift();
+  addMoney(reward);
+  ref().child('rolls').transaction(v=>(Number(v)||0)+1);
+  if (num > (S.best||0)) setField('best', num);
+  maybeEuro(r);
+  maybeBuff(r);
+  checkAchievements();
+  setTimeout(()=>{ el.classList.add('idle'); rr.textContent=''; rc.textContent=''; rw.textContent=''; }, 2200);
+  el.classList.remove('idle');
+}
+function rarsIdx(r){ return RARS.indexOf(r); }
+function maybeEuro(r){
+  if (['common','uncommon'].includes(r.id)) return;
+  let ch = euroChance() * (r.id==='rare'?0.6: r.id==='epic'?1: r.id==='legend'?1.6: r.id==='mythic'?2.2: r.id==='divine'?3:0.4);
+  if (Math.random()*100 < ch){
+    const amt = 1 + Math.floor(Math.random()*3);
+    addEuro(amt); toast('💸 Выпало €'+amt);
+  }
+}
+function maybeBuff(r){
+  if (['common','uncommon'].includes(r.id)) return;
+  if (Math.random() > 0.25) return;
+  const kind = ['m','l','s'][Math.floor(Math.random()*3)];
+  const dur = 60000;
+  const cur = (S.buffs && S.buffs[kind]) || 0;
+  setField('buffs/'+kind, Math.max(cur, now()) + dur);
+  toast(kind==='m'?'Бафф: деньги ×2 (1 мин)':kind==='l'?'Бафф: удача +50% (1 мин)':'Бафф: скорость ×3 (1 мин)');
+}
+function goldRain(){
+  const g = $('gold-layer'); g.style.display='block';
+  for (let i=0;i<80;i++){
+    const c = document.createElement('div'); c.className='coin';
+    c.style.left = Math.random()*100+'%';
+    c.style.animationDuration = (1.2+Math.random()*2)+'s';
+    c.style.animationDelay = (Math.random()*1.5)+'s';
+    g.appendChild(c);
+    setTimeout(()=>c.remove(), 5000);
+  }
+  setTimeout(()=>{ g.style.display='none'; }, 5000);
+}
+
+/* ---------- шары ---------- */
+function startBalloons(){
+  stopBalloons();
+  if (!evOn('abuse')) return;
+  balloonTimer = setInterval(spawnBalloon, 900);
+}
+function stopBalloons(){ if (balloonTimer){ clearInterval(balloonTimer); balloonTimer=null; } }
+function spawnBalloon(){
+  if (!evOn('abuse')) { stopBalloons(); return; }
+  const isEur = Math.random() < 0.08;
+  const b = document.createElement('div');
+  b.className = 'balloon ' + (isEur?'eur':'usd');
+  b.textContent = isEur ? '€'+(1+Math.floor(Math.random()*3)) : '$'+(5+Math.floor(Math.random()*50));
+  b.style.left = (5+Math.random()*85)+'%';
+  const dur = 7 + Math.random()*5;
+  b.style.animation = 'rise '+dur+'s linear forwards';
+  $('balloon-layer').appendChild(b);
+  b.addEventListener('click', ()=>{
+    if (isEur){ addEuro(parseInt(b.textContent.slice(1))); toast('+€ баланс'); }
+    else { const v = parseInt(b.textContent.slice(1)) * (upgLvl('goldv')?2:1); addMoney(v); toast('+'+fmt(v)+' $'); }
+    b.remove(); beep(660,0.08);
+  });
+  setTimeout(()=>b.remove(), dur*1000+200);
+}
+
+/* ---------- вкладки ---------- */
+const TABS = [
+ ['roll','Ролл'],['upg','Улучшения'],['boxes','Боксы'],['inv','Инвентарь'],
+ ['coll','Коллекция'],['index','Индекс'],['chance','Шанс'],['hist','История'],
+ ['stats','Стата'],['top','Топ'],['daily','Бонус'],['ach','Достижения'],['theme','Темы'],['duel','Дуэль'],
+ ['hunt','Охота'],['pets','Питомцы'],['shop','Лавка'],['quests','Задания'],['prestige','Престиж'],['profile','Профиль']
+];
+const UNLOCK = {upg:2, index:3, chance:3, hist:3, stats:3, theme:4, boxes:5, inv:6, coll:6, top:7, quests:8, hunt:9, pets:10, shop:11, duel:13, prestige:14};
+let history = [];
+function setTabBase(t){ tab = t; document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('on', e.dataset.t===t)); renderTab(); }
+function renderTabs(){
+  $('tabs').innerHTML = TABS.map(([id,n])=>'<div class="tab'+(tab===id?' on':'')+'" data-t="'+id+'">'+n+'</div>').join('');
+  document.querySelectorAll('.tab').forEach(e=> e.onclick = ()=>setTab(e.dataset.t));
+}
+function renderTabBase(){
+  const b = $('tab-body');
+  if (tab==='roll'){
+    b.innerHTML = '<div class="card">'
+      +'<div id="res-num" class="idle">—</div><div id="res-rar"></div><div id="res-chance"></div><div id="res-reward"></div>'
+      +'<div class="rollrow"><div class="side" id="side-auto">🔒<small>авто</small></div><button id="btn-roll">КРУТИТЬ</button></div>'
+      +'<div class="hint">чем больше число — тем оно реже</div>'
+      +'<div class="chips" id="buff-chips"></div></div>'
+      + renderRebirth();
+    $('btn-roll').onclick = doRoll;
+    const rb = $('reb-btn'); if (rb) rb.onclick = doRebirth;
+    updateAutoSide(); renderBuffChips();
+  }
+  else if (tab==='upg'){
+    let h = '<div class="sec"><h3>Улучшения ('+UPGS.length+')</h3>';
+    for (const u of UPGS){
+      const lvl = upgLvl(u.id), price = upgPrice(u);
+      const maxed = lvl >= upgMax(u);
+      h += '<div class="item"><div class="ttl">'+u.n+' <span style="color:var(--dim)">ур.'+lvl+'/'+upgMax(u)+'</span></div>'
+        +'<div class="sub">'+u.d+'</div>'
+        +'<div class="brow"><span class="sub">цена: '+fmt(price)+' $</span>'
+        +'<button class="buy" data-upg="'+u.id+'" '+(maxed||!S||S.money<price||banned()?'disabled':'')+'>'+(maxed?'макс':'купить')+'</button></div></div>';
+    }
+    h += '</div>'; b.innerHTML = h;
+    document.querySelectorAll('[data-upg]').forEach(e=> e.onclick = ()=>buyUpg(e.dataset.upg));
+  }
+  else if (tab==='boxes'){
+    let h = '<div class="sec"><h3>Обмен</h3><div class="item">'
+      +'<div class="sub">Курс: €1 = '+EX_BUY+' $ · продажа €1 = '+EX_SELL+' $</div>'
+      +'<div class="sub">У тебя: '+fmt(S?S.money:0)+' $ · €'+fmt(S?S.euro:0)+'</div>'
+      +'<div class="brow"><input class="f" id="ex-amt" type="number" placeholder="€ сумма" style="max-width:130px"></div>'
+      +'<div class="mrow"><button class="btn small gold" id="ex-toe">Обменять $ → €</button>'
+      +'<button class="btn small" id="ex-tousd">Обменять € → $</button></div></div>';
+    h += '<h3>Боксы с артефактами</h3>';
+    for (const bx of BOXES){
+      h += '<div class="item"><div class="ttl">'+bx.name+' — '+bx.price+' €</div><div class="sub">'
+        + bx.drop.map(d=>{ const a=ARTS.find(x=>x.id===d[0]); return a.n+' ×'+(a.m>1?a.m:a.luck)+' ('+d[1]+'%)'; }).join(', ')
+        +'</div><div class="brow"><span></span><button class="buy gold" data-box="'+bx.id+'" '+(banned()||!S||S.euro<bx.price?'disabled':'')+'>открыть за '+bx.price+' €</button></div></div>';
+    }
+    h += '</div>'; b.innerHTML = h;
+    $('ex-toe').onclick = exToEuro; $('ex-tousd').onclick = exToUsd;
+    document.querySelectorAll('[data-box]').forEach(e=> e.onclick = ()=>openBox(e.dataset.box));
+  }
+  else if (tab==='inv'){
+    let h = '<div class="sec"><h3>Инвентарь — экипировано '+((S&&S.equipped&&S.equipped.length)||0)+'/3</h3><div>';
+    for (let i=0;i<3;i++){
+      const id = S && S.equipped && S.equipped[i];
+      const a = id && ARTS.find(x=>x.id===id);
+      h += '<span class="invslot" style="border-style:solid">'+(a?a.ic:'·')+'</span>';
+    }
+    h += '</div><div style="margin-top:10px">';
+    if (S && S.arts && S.arts.length){
+      const counts = {};
+      S.arts.forEach(id=>counts[id]=(counts[id]||0)+1);
+      for (const id in counts){
+        const a = ARTS.find(x=>x.id===id);
+        const eq = S.equipped.includes(id);
+        h += '<div class="item"><div class="ttl">'+a.ic+' '+a.n+' ×'+counts[id]+'</div>'
+          +'<div class="sub">'+(a.m>1?'деньги ×'+a.m:'удача ×'+a.luck)+(eq?' · экипирован':'')+'</div>'
+          +'<div class="brow"><span></span><button class="btn small" data-eq="'+id+'">'+(eq?'снять':'экипировать')+'</button></div></div>';
+      }
+    } else h += '<p class="hint">Артефактов нет — открывай боксы во вкладке Боксы</p>';
+    h += '</div></div>'; b.innerHTML = h;
+    document.querySelectorAll('[data-eq]').forEach(e=> e.onclick = ()=>toggleEq(e.dataset.eq));
+  }
+  else if (tab==='coll'){
+    let h = '<div class="sec"><h3>Коллекция артефактов</h3>';
+    for (const a of ARTS){
+      const has = S && S.arts && S.arts.includes(a.id);
+      h += '<div class="item" style="'+(has?'border-color:var(--gold)':'opacity:.45')+'"><div class="ttl">'+a.ic+' '+a.n+'</div>'
+        +'<div class="sub">'+(a.m>1?'деньги ×'+a.m:'удача ×'+a.luck)+(has?' — есть':' — не найден')+'</div></div>';
+    }
+    h += '</div>'; b.innerHTML = h;
+  }
+  else if (tab==='index'){
+    let h = '<div class="sec"><h3>Индекс редкостей</h3><table class="t"><tr><th>Редкость</th><th>Числа</th><th>Награда</th></tr>';
+    for (const r of RARS){
+      h += '<tr><td><span class="dot" style="color:'+(r.c==='rainbow'?'#ffd24d':r.c)+'"></span>'+r.name+'</td>'
+        +'<td class="tchance">'+fmt(r.min)+' – '+(r.id==='jackpot'?'∞':fmt(r.max))+'</td>'
+        +'<td class="tchance">'+(r.id==='jackpot'?'от $1 млрд':fmt(r.r[0])+'–'+fmt(r.r[1])+' $')+'</td></tr>';
+    }
+    h += '</table><h3 style="margin-top:14px">Артефакты</h3>';
+    for (const a of ARTS){
+      const has = S && S.arts && S.arts.includes(a.id);
+      h += '<div class="item" style="'+(has?'':'opacity:.45')+'"><div class="ttl">'+a.ic+' '+a.n+'</div><div class="sub">'+(a.m>1?'деньги ×'+a.m:'удача ×'+a.luck)+'</div></div>';
+    }
+    h += '</div>'; b.innerHTML = h;
+  }
+  else if (tab==='chance'){
+    const lm = luckMult();
+    let h = '<div class="sec"><h3>Шансы (с учётом удачи ×'+lm.toFixed(2)+')</h3><table class="t"><tr><th>Редкость</th><th>Шанс</th></tr>';
+    let total = RARS[0].p;
+    RARS.forEach((r,i)=>{ if(i>0) total += r.p*lm; });
+    RARS.forEach((r,i)=>{
+      const p = i===0 ? r.p : r.p*lm;
+      h += '<tr><td><span class="dot" style="color:'+(r.c==='rainbow'?'#ffd24d':r.c)+'"></span>'+r.name+'</td><td class="tchance">'
+        + p.toFixed(4)+'% (1 в '+fmt(Math.max(1,Math.round(100/p)))+')</td></tr>';
+    });
+    h += '</table><div class="note">Шанс джекпота фиксированно мал — он и должен быть редким.</div></div>';
+    b.innerHTML = h;
+  }
+  else if (tab==='hist'){
+    let h = '<div class="sec"><h3>История (последние 25)</h3>';
+    if (!history.length) h += '<p class="hint">Пока пусто</p>';
+    for (const it of history.slice(0,25).reverse()){
+      h += '<div class="hrow" style="border-left-color:'+(it.c==='rainbow'?'#ffd24d':it.c)+'"><span class="hnum" style="color:'+(it.c==='rainbow'?'#ffd24d':it.c)+'">'+fmt(it.n)+'</span>'
+        +'<span class="hmeta">'+it.r+' · +'+fmt(it.w)+' $</span></div>';
+    }
+    h += '</div>'; b.innerHTML = h;
+  }
+  else if (tab==='stats'){
+    const hrs = Math.max(0.05,(now()-sessionStart)/3600000);
+    const best = RARS.reduce((m,r)=> Math.max(m, S&&S.best||0), 0);
+    b.innerHTML = '<div class="sec"><h3>Статистика</h3>'
+      +'<div class="item"><div class="sub">Всего роллов: <b style="color:var(--acc2)">'+fmt(S?S.rolls:0)+'</b></div>'
+      +'<div class="sub">Лучшее число: <b style="color:var(--acc2)">'+fmt(S?S.best:0)+'</b></div>'
+      +'<div class="sub">Доход за сессию: <b style="color:var(--acc2)">'+fmt(S?S.money-sessionMoney:0)+' $</b></div>'
+      +'<div class="sub">Ранговый статус: <b style="color:var(--acc2)">'+rankName()+'</b></div>'
+      +'<div class="sub">Перерождений: <b style="color:var(--acc2)">'+(S?S.rebirth:0)+'/5</b></div></div></div>';
+  }
+  else if (tab==='top'){
+    const list = Object.entries(playersSnap).map(([n,p])=>({n, m:Number(p.money)||0, b:p.ban}));
+    list.sort((a,b2)=>b2.m-a.m);
+    let h = '<div class="sec"><h3>Топ игроков</h3><div class="sub" style="color:var(--ok)">☁ облако: на связи</div>';
+    list.slice(0,30).forEach((p,i)=>{
+      h += '<div class="prow'+(p.n===myName?' me':'')+'"><span><b>'+(i+1)+'. '+esc(p.n)+'</b></span><span style="color:var(--acc2)">'+fmt(p.m)+' $</span></div>';
+    });
+    h += '<div class="sec"><h3>Промокод</h3><div class="item">'
+      +'<input class="f" id="promo-inp" placeholder="Введи промокод">'
+      +'<button class="btn" id="promo-btn">Активировать</button>'
+      +'<div class="sub" style="margin-top:6px">Каждый код работает один раз на игрока. Где взять коды — спроси у администратора.</div></div></div>';
+    h += '</div>'; b.innerHTML = h;
+    $('promo-btn').onclick = usePromo;
+  }
+  else if (tab==='daily'){
+    const d = (S && S.daily) || {last:0, streak:0};
+    const canClaim = now() - d.last > 22*3600*1000;
+    const nextStreak = Math.min(7, d.streak + 1);
+    const rewards = [2,4,8,15,30,60,150];
+    let h = '<div class="sec"><h3>Ежедневный бонус</h3><div class="item">'
+      +'<div class="sub">Серия: '+d.streak+'/7 дней · следующая награда: '+fmt(rewards[nextStreak-1])+' $</div>'
+      +'<button class="btn gold" id="daily-btn" '+(canClaim&&!banned()?'':'disabled')+'>'+(canClaim?'забрать':'уже забрал сегодня')+'</button></div></div>';
+    b.innerHTML = h;
+    $('daily-btn').onclick = claimDaily;
+  }
+  else if (tab==='ach'){
+    const defs = ACH();
+    let h = '<div class="sec"><h3>Достижения ('+defs.filter(d=>d.done).length+'/'+defs.length+')</h3>';
+    for (const d of defs){
+      h += '<div class="achv'+(d.done?' done':'')+'"><div class="t">'+(d.done?'🏆 ':'🔒 ')+d.n+'</div><div class="s">'+d.s+'</div></div>';
+    }
+    h += '</div>'; b.innerHTML = h;
+  }
+  else if (tab==='theme'){
+    let h = '<div class="sec"><h3>Темы</h3>';
+    for (const t of THEMES){
+      const owned = t.price===0 || (S && S.themes && S.themes.includes(t.id));
+      const on = S && S.theme===t.id;
+      h += '<div class="themecard"><div class="ttl">'+t.name+(on?' (включена)':'')+'</div><div class="sub">бонус: '+t.perk+'</div>'
+        +'<div class="brow"><span class="sub">'+(owned?'куплено':fmt(t.price)+' $')+'</span>'
+        +(owned?'<button class="btn small" data-th="'+t.id+'" '+(on?'disabled':'')+'>включить</button>'
+              :'<button class="buy" data-thb="'+t.id+'" '+(banned()||!S||S.money<t.price?'disabled':'')+'>купить</button>')+'</div></div>';
+    }
+    h += '</div>'; b.innerHTML = h;
+    document.querySelectorAll('[data-th]').forEach(e=> e.onclick = ()=>{ setField('theme', e.dataset.th); applyTheme(); renderTab(); });
+    document.querySelectorAll('[data-thb]').forEach(e=> e.onclick = ()=>buyTheme(e.dataset.thb));
+  }
+  else if (tab==='duel'){ renderDuel(); }
+}
+let sessionMoney = 0;
+function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function rankName(){
+  const t = S ? (S.money||0) : 0;
+  let n = RANKS[0].n;
+  for (const r of RANKS) if (t >= r.t) n = r.n;
+  return n;
+}
+function ACH(){
+  const rolls = S?S.rolls:0, best = S?S.best:0, arts = S?(S.arts||[]).length:0, reb = S?S.rebirth:0;
+  return [
+    {n:'Первый ролл', s:'Сделай 1 ролл', done: rolls>=1},
+    {n:'Разогрев', s:'50 роллов', done: rolls>=50},
+    {n:'Марафонец', s:'500 роллов', done: rolls>=500},
+    {n:'Легенда крутилок', s:'5000 роллов', done: rolls>=5000},
+    {n:'Редкая находка', s:'Редкий ролл (100+)', done: best>=100},
+    {n:'Эпик!', s:'Эпический ролл (1000+)', done: best>=1000},
+    {n:'Легендарно', s:'Легендарный (10 000+)', done: best>=10000},
+    {n:'Миф', s:'Мифический (100 000+)', done: best>=100000},
+    {n:'Коллекционер', s:'3 артефакта', done: arts>=3},
+    {n:'Хранитель реликвий', s:'6 артефактов', done: arts>=6},
+    {n:'Перерождение', s:'Первое перерождение', done: reb>=1},
+    {n:'Феникс', s:'3 перерождения', done: reb>=3}
+  ];
+}
+function checkAchievements(){
+  const done = ACH().filter(d=>d.done).map(d=>d.n);
+  const cur = S && S.ach || [];
+  const nw = done.filter(d=>!cur.includes(d));
+  if (nw.length){ nw.forEach(n=>toast('🏆 Достижение: '+n)); setField('ach', done); }
+}
+function renderAll(){
+  if (!S) return;
+  $('s-money').textContent = '$'+fmt(S.money||0);
+  $('s-euro').textContent = '€'+fmt(S.euro||0);
+  $('s-rolls').textContent = fmt(S.rolls||0);
+  if (tab) renderTab();
+}
+function renderEvents(){
+  const bar = $('eventbar');
+  const act = Object.keys(EVENTS_DEF).filter(k=>evOn(k));
+  let txt = act.length ? 'ИВЕНТЫ: ' + act.map(k=>EVENTS_DEF[k].n).join(' · ') : '';
+  if (wheelActive()) txt += (txt?' · ':'') + 'Колесо удачи';
+  if (txt){
+    bar.style.display='block';
+    bar.innerHTML = esc(txt) + (wheelActive() ? ' <button class="btn small gold" id="wheel-open-btn">крутить колесо</button>' : '');
+    const wb = $('wheel-open-btn'); if (wb) wb.onclick = openWheel;
+    startBalloons();
+  } else { bar.style.display='none'; stopBalloons(); }
+}
+function renderBuffChips(){
+  const el = $('buff-chips'); if (!el) return;
+  if (!S || !S.buffs){ el.innerHTML=''; return; }
+  const nowT = now();
+  let h = '';
+  if (S.buffs.m > nowT) h += '<span class="chip">💰 ×2 · '+Math.ceil((S.buffs.m-nowT)/1000)+'с</span>';
+  if (S.buffs.l > nowT) h += '<span class="chip">🍀 +50% · '+Math.ceil((S.buffs.l-nowT)/1000)+'с</span>';
+  if (S.buffs.s > nowT) h += '<span class="chip">⚡ ×3 · '+Math.ceil((S.buffs.s-nowT)/1000)+'с</span>';
+  el.innerHTML = h;
+}
+setInterval(renderBuffChips, 5000);
+function updateAutoSide(){
+  const el = $('side-auto'); if (!el) return;
+  if (upgLvl('auto')){
+    el.innerHTML = '⚙<small>авто вкл</small>'; el.style.borderColor='var(--ok)'; el.style.color='var(--ok)';
+  }
+}
+
+/* ---------- покупки ---------- */
+function buyUpg(id){
+  const u = UPGS.find(x=>x.id===id); if (!u) return;
+  const price = upgPrice(u);
+  if ((S.money||0) < price || upgLvl(id) >= upgMax(u)) return;
+  ref().child('money').transaction(v=>{
+    if ((Number(v)||0) < price) return; // отмена
+    return v - price;
+  }).then(res=>{
+    if (res.committed){
+      ref().child('upgrades/'+id).transaction(v=>(Number(v)||0)+1);
+      toast('Куплено: '+u.n+' ур.'+(upgLvl(id)+1));
+      beep(520,0.1);
+    } else toast('Не хватает денег');
+  });
+}
+function exToEuro(){
+  const amt = Number($('ex-amt').value)||0;
+  if (amt <= 0) return;
+  if ((S.money||0) < amt*EX_BUY) return toast('Не хватает $');
+  ref().child('money').transaction(v=>{
+    if ((Number(v)||0) < amt*EX_BUY) return;
+    return v - amt*EX_BUY;
+  }).then(r=>{ if (r.committed){ addEuro(amt); toast('Обменяно: €'+fmt(amt)); } });
+}
+function exToUsd(){
+  const amt = Number($('ex-amt').value)||0;
+  if (amt <= 0) return;
+  if ((S.euro||0) < amt) return toast('Не хватает €');
+  ref().child('euro').transaction(v=>{
+    if ((Number(v)||0) < amt) return;
+    return v - amt;
+  }).then(r=>{ if (r.committed){ addMoney(amt*EX_SELL); toast('Обменяно: +'+fmt(amt*EX_SELL)+' $'); } });
+}
+function openBox(id){
+  const bx = BOXES.find(x=>x.id===id); if (!bx) return;
+  if ((S.euro||0) < bx.price) return;
+  ref().child('euro').transaction(v=>{
+    if ((Number(v)||0) < bx.price) return;
+    return v - bx.price;
+  }).then(r=>{
+    if (!r.committed) return;
+    const total = bx.drop.reduce((a,d)=>a+d[1],0);
+    let x = Math.random()*total, pick = bx.drop[0][0];
+    for (const d of bx.drop){ x -= d[1]; if (x<=0){ pick = d[0]; break; } }
+    const a = ARTS.find(y=>y.id===pick);
+    if (S.arts && S.arts.includes(pick)){
+      const comp = Math.round(bx.price*0.35);
+      addMoney(comp); toast('Дубликат '+a.n+' — компенсация '+fmt(comp)+' $');
+    } else {
+      ref().child('arts').transaction(v=>{ const arr = Array.isArray(v)?v:[]; arr.push(pick); return arr; });
+      toast('🎉 Новый артефакт: '+a.n+'!'); goldRain(); beep(880,0.3); buzz(100);
+    }
+    renderTab();
+  });
+}
+function toggleEq(id){
+  const eq = S.equipped || [];
+  if (eq.includes(id)){
+    setField('equipped', eq.filter(x=>x!==id));
+  } else {
+    if (eq.length >= 3) return toast('Максимум 3 артефакта — сними один');
+    setField('equipped', eq.concat([id]));
+  }
+  setTimeout(renderTab, 400);
+}
+function buyTheme(id){
+  const t = THEMES.find(x=>x.id===id); if (!t) return;
+  if ((S.money||0) < t.price) return;
+  ref().child('money').transaction(v=>{
+    if ((Number(v)||0) < t.price) return;
+    return v - t.price;
+  }).then(r=>{
+    if (!r.committed) return;
+    ref().child('themes').transaction(v=>{ const arr = Array.isArray(v)?v:[]; if(!arr.includes(id)) arr.push(id); return arr; });
+    setField('theme', id); applyTheme(); toast('Тема включена: '+t.name);
+  });
+}
+function claimDaily(){
+  const d = (S && S.daily) || {last:0, streak:0};
+  if (now() - d.last < 22*3600*1000) return;
+  const rewards = [2,4,8,15,30,60,150];
+  const streak = Math.min(7, d.streak + 1);
+  const amt = rewards[streak-1];
+  addMoney(amt);
+  setField('daily', {last:now(), streak: (now()-d.last > 48*3600*1000) ? 1 : streak});
+  toast('Ежедневный бонус: +'+fmt(amt)+' $ (день '+streak+')');
+  renderTab();
+}
+function usePromo(){
+  const code = ($('promo-inp').value||'').trim().toUpperCase();
+  if (!code) return;
+  if (!PROMOS[code]) return toast('Такого кода нет');
+  if (S.promoUsed && S.promoUsed[code]) return toast('Этот код уже использован');
+  if (banned()) return;
+  ref().child('promoUsed/'+code.replace(/[.#$/\[\]]/g,'_')).transaction(cur=>{
+    if (cur) return;
+    return Date.now();
+  }).then(r=>{
+    if (!r.committed) return toast('Этот код уже использован');
+    addMoney(PROMOS[code]); toast('Промокод активирован: +'+fmt(PROMOS[code])+' $'); beep(700,0.15);
+  });
+}
+function doRebirth(){
+  const next = S.rebirth||0;
+  if (next >= REB.length) return toast('Все перерождения получены');
+  if ((S.rolls||0) < REB[next].rolls) return toast('Нужно '+fmt(REB[next].rolls)+' роллов (у тебя '+fmt(S.rolls||0)+')');
+  setField('rebirth', next+1);
+  setField('rp', (S.rp||0) + 1);
+  gainXP(500);
+  toast('🔥 Перерождение ×'+REB[next].mult+'! Доп. уровни открыты, RP +1');
+  goldRain(); beep(880,0.4); buzz([60,60,120]);
+  renderTab();
+}
+function renderRebirth(){
+  const next = (S&&S.rebirth)||0;
+  if (next >= REB.length) return '<div class="sec"><div class="reb done"><div class="ttl">Перерождения: все 5 получены</div><div class="sub">Множитель ×'+REB[4].mult+' · доп. уровни: +'+(next*2)+' к каждому улучшению</div></div></div>';
+  const r = REB[next];
+  return '<div class="sec"><div class="reb"><div class="ttl">Перерождение '+(next+1)+'/5 — множитель ×'+r.mult+'</div>'
+    +'<div class="sub">Ничего не сбрасывается: даёт множитель заработка, +1 RP и открывает по 2 доп. уровня каждому улучшению.</div>'
+    +'<div class="brow"><span class="sub">'+fmt(S?S.rolls||0:0)+' / '+fmt(r.rolls)+' роллов</span>'
+    +'<button class="btn gold" id="reb-btn" '+(((S?S.rolls:0) >= r.rolls && !banned())?'':'disabled')+'>переродиться</button></div></div></div>';
+}
+/* ---------- колесо удачи ---------- */
+const WHEEL_SEGS = [
+ {m:0,   p:12, c:'#7a2a3a'},
+ {m:0.2, p:20, c:'#2f6d4f'},
+ {m:0.5, p:22, c:'#2f6d4f'},
+ {m:1,   p:20, c:'#3a3570'},
+ {m:1.5, p:12, c:'#2f6d4f'},
+ {m:2,   p:8,  c:'#2f5a8a'},
+ {m:3,   p:4,  c:'#8a6a1f'},
+ {m:5,   p:2,  c:'#ffd24d'}
+];
+let wheelSpins = 5, wheelBet = 0, wheelBusy = false;
+function wheelActive(){ return wheelInfo && wheelInfo.active && (!wheelInfo.till || wheelInfo.till > now()); }
+function openWheel(){
+  if (!wheelActive()) return toast('Колесо сейчас не запущено');
+  wheelSpins = 5;
+  $('wheel-body').innerHTML = '<h2>🎡 Колесо удачи</h2>'
+    +'<div class="item"><div class="sub">Ставь деньги и крути. Иксы и в плюс, и в минус. Доступно 5 прокруток за запуск. Нажми ✕ чтобы отказаться.</div>'
+    +'<div class="sub" style="margin-top:6px">Твой баланс: '+fmt(S?S.money:0)+' $</div>'
+    +'<div class="brow"><input class="f" id="wbet" type="number" placeholder="Ставка $"></div>'
+    +'<div id="wheelbox"><div id="wheel"></div><div id="wptr">▼</div></div>'
+    +'<div class="mrow"><button class="btn gold" id="wspin">Крутить</button><button class="btn red" id="wexit">✕ отказаться</button></div>'
+    +'<div class="sub" id="wstate">Осталось прокруток: 5</div></div>';
+  $('admin-panel').classList.remove('show');
+  $('wheel-panel').classList.add('show');
+  $('wspin').onclick = wheelSpin;
+  $('wexit').onclick = ()=>{ $('wheel-panel').classList.remove('show'); };
+}
+function wheelSpin(){
+  if (wheelBusy || wheelSpins<=0) return;
+  const bet = Math.floor(Number($('wbet').value)||0);
+  if (bet <= 0) return toast('Введи ставку');
+  if ((S.money||0) < bet) return toast('Не хватает денег');
+  wheelBusy = true;
+  ref().child('money').transaction(v=>{
+    if ((Number(v)||0) < bet) return;
+    return v - bet;
+  }).then(r=>{
+    if (!r.committed){ wheelBusy=false; return; }
+    let x = Math.random()*100, seg = WHEEL_SEGS[0], acc = 0;
+    for (const sgm of WHEEL_SEGS){ acc += sgm.p; if (x <= acc){ seg = sgm; break; } }
+    const deg = 360*5 + Math.random()*360;
+    $('wheel').style.transform = 'rotate('+deg+'deg)';
+    setTimeout(()=>{
+      const win = bet*seg.m;
+      if (win > 0) addMoney(win);
+      const res = seg.m===0 ? '×0 — ставка сгорела' : (seg.m>=1 ? '×'+seg.m+' — выиграл '+fmt(win)+' $' : '×'+seg.m+' — вернул '+fmt(win)+' $');
+      $('wstate').textContent = res + ' · прокруток осталось: '+(wheelSpins-1);
+      beep(seg.m>=1?660:220,0.2); buzz(seg.m>=1?80:30);
+      wheelSpins--; wheelBusy = false;
+      if (wheelSpins<=0) $('wspin').disabled = true;
+    }, 3400);
+  });
+}
+
+/* ---------- дуэль ---------- */
+let duel = {status:'none'};
+function renderDuel(){
+  if (tab!=='duel') return;
+  const b = $('tab-body');
+  const d = duel || {status:'none'};
+  let h = '<div class="sec"><h3>⚔ Дуэль</h3>';
+  if (d.status==='none' || !d.status){
+    h += '<div class="item"><div class="sub">Вызови соперника на дуэль: оба ставят деньги, крутят число — крупнее забирает банк.</div>'
+      +'<div class="brow"><input class="f" id="dbet" type="number" placeholder="Ставка $"></div>'
+      +'<button class="btn gold" id="duel-open" '+(banned()?'disabled':'')+'>Создать дуэль</button></div>';
+  } else if (d.status==='open'){
+    h += '<div class="item"><div class="ttl">Дуэль открыта: '+esc(d.a)+' · банк '+fmt(d.bet*2)+' $</div>';
+    if (d.a === myName) h += '<div class="sub">Ждём соперника...</div>';
+    else h += '<button class="btn gold" id="duel-join" '+(banned()?'disabled':'')+'>Вступить за '+fmt(d.bet)+' $</button>';
+    h += '</div>';
+  } else if (d.status==='done'){
+    h += '<div class="item"><div class="ttl">Победитель: '+esc(d.winner||'—')+' 🏆</div><div class="sub">'
+      +esc(d.a)+' rolled '+fmt(d.ra||0)+' · '+esc(d.b||'—')+' rolled '+fmt(d.rb||0)+'</div>'
+      +'<button class="btn small" id="duel-clear">убрать результат</button></div>';
+  }
+  h += '</div>'; b.innerHTML = h;
+  const o = $('duel-open'), j = $('duel-join'), c = $('duel-clear');
+  if (o) o.onclick = openDuel;
+  if (j) j.onclick = joinDuel;
+  if (c) c.onclick = ()=>db.ref('meta/duel').set({status:'none'});
+}
+function openDuel(){
+  const bet = Math.floor(Number($('dbet').value)||0);
+  if (bet<=0) return toast('Введи ставку');
+  if ((S.money||0) < bet) return toast('Не хватает денег');
+  db.ref('meta/duel').transaction(cur=>{
+    cur = cur || {status:'none'};
+    if (cur.status==='open' || cur.status==='rolling') return;
+    return {status:'open', a:myName, bet:bet, ra:0, rb:0, ts:Date.now()};
+  }).then(r=>{
+    if (!r.committed) return toast('Дуэль уже открыта');
+    ref().child('money').transaction(v=>(Number(v)||0)-bet);
+    toast('Дуэль открыта. Ждём соперника');
+  });
+}
+function joinDuel(){
+  const d = duel;
+  if (!d || d.status!=='open' || d.a===myName) return;
+  if ((S.money||0) < d.bet) return toast('Не хватает денег');
+  db.ref('meta/duel').transaction(cur=>{
+    if (!cur || cur.status!=='open') return;
+    const ra = rollNumber(RARS[Math.floor(Math.random()*6)]);
+    const rb = rollNumber(RARS[Math.floor(Math.random()*6)]);
+    const winner = ra >= rb ? cur.a : myName;
+    return {status:'done', a:cur.a, b:myName, bet:cur.bet, ra:ra, rb:rb, winner:winner, ts:Date.now()};
+  }).then(r=>{
+    if (!r.committed) return;
+    ref().child('money').transaction(v=>(Number(v)||0)-d.bet);
+    const nd = r.snapshot.val();
+    if (nd && nd.winner===myName){
+      db.ref('players/'+myName+'/money').transaction(v=>(Number(v)||0)+nd.bet*2);
+      toast('🏆 Ты выиграл дуэль: +'+fmt(nd.bet*2)+' $'); goldRain();
+    } else if (nd) toast('Дуэль проиграна — число соперника больше');
+  });
+}
+
+/* ---------- админка ---------- */
+let adminOk = false;
+$('btn-admin').onclick = ()=>{
+  if (!adminOk){
+    const c = prompt('Код администратора:');
+    if (c !== ADMIN_CODE) return toast('Неверный код');
+    adminOk = true;
+  }
+  renderAdmin();
+  $('admin-panel').classList.add('show');
+};
+function renderAdmin(){
+  const list = Object.entries(playersSnap).filter(([n,p])=>p && !p.deleted);
+  let h = '<h2>🛡 Панель администратора</h2>';
+  h += '<div class="item"><div class="ttl">Игроки ('+list.length+')</div>';
+  for (const [n,p] of list){
+    const b = p.ban && (p.ban==='forever' || (p.ban.until||0) > now());
+    h += '<div class="item"><div class="ttl">'+esc(n)+' — '+fmt(p.money||0)+' $'+(b?' · 🔒бан':'')+'</div>'
+      +'<div class="mrow">'
+      +'<button class="btn small" data-am="'+esc(n)+'">+ деньги</button>'
+      +'<button class="btn small red" data-rm="'+esc(n)+'">− деньги</button>'
+      +'<button class="btn small red" data-ban="'+esc(n)+'">бан</button>'
+      +'<button class="btn small red" data-tban="'+esc(n)+'">врем. бан</button>'
+      +(!b?'':'<button class="btn small" data-unban="'+esc(n)+'">разбан</button>')
+      +'<button class="btn small red" data-wipe="'+esc(n)+'">обнулить</button>'
+      +'</div></div>';
+  }
+  h += '<div class="item"><div class="ttl">Сумма $</div><input class="f" id="a-amt" type="number" value="100">'
+    +'<div class="sub" style="margin-top:6px">Бан, мин</div><input class="f" id="a-min" type="number" value="5"></div></div>';
+  h += '<div class="item"><div class="ttl">Ивенты (можно несколько сразу)</div><div class="mrow" id="a-events">';
+  for (const k in EVENTS_DEF){
+    const on = evOn(k);
+    h += '<button class="btn small '+(on?'gold':'')+'" data-ev="'+k+'">'+EVENTS_DEF[k].n+(on?' ✓':'')+'</button>';
+  }
+  h += '</div><div class="sub" style="margin-top:6px">АДМИН АБЬЮЗ: удача ×25, деньги ×10, скорость ×8 и шары с $ (€ редко).</div></div>';
+  h += '<div class="item"><div class="ttl">🎡 Колесо удачи</div><div class="sub">Игроки ставят деньги, 5 прокруток, иксы в плюс и в минус.</div>'
+    +'<div class="mrow"><button class="btn small gold" id="a-wheel-on">запустить</button><button class="btn small red" id="a-wheel-off">остановить</button></div></div>';
+  h += '<div class="item"><div class="ttl">Промокоды</div>';
+  for (const code in PROMOS) h += '<div class="sub">'+code+' — '+fmt(PROMOS[code])+' $</div>';
+  h += '<div class="brow"><input class="f" id="a-pcode" placeholder="НОВЫЙ-КОД-123"></div>'
+    +'<div class="brow"><input class="f" id="a-pval" type="number" placeholder="Сумма $"><button class="btn small" id="a-padd">добавить</button></div></div>';
+  h += '<div class="item"><div class="ttl">Полный сброс</div><div class="sub">Сотрёт всех игроков и выкинет всех на экран входа. Напиши СБРОС для подтверждения.</div>'
+    +'<input class="f" id="a-reset-inp" placeholder="СБРОС"><button class="btn red" id="a-reset">💥 полный сброс</button></div>';
+  $('admin-body').innerHTML = h;
+  document.querySelectorAll('[data-am]').forEach(e=>e.onclick=()=>adminMoney(e.dataset.am, +1));
+  document.querySelectorAll('[data-rm]').forEach(e=>e.onclick=()=>adminMoney(e.dataset.rm, -1));
+  document.querySelectorAll('[data-ban]').forEach(e=>e.onclick=()=>adminBan(e.dataset.ban));
+  document.querySelectorAll('[data-tban]').forEach(e=>e.onclick=()=>adminTban(e.dataset.tban));
+  document.querySelectorAll('[data-unban]').forEach(e=>e.onclick=()=>adminUnban(e.dataset.unban));
+  document.querySelectorAll('[data-wipe]').forEach(e=>e.onclick=()=>adminWipe(e.dataset.wipe));
+  document.querySelectorAll('[data-ev]').forEach(e=>e.onclick=()=>toggleEvent(e.dataset.ev));
+  $('a-wheel-on').onclick = ()=>{ db.ref('meta/wheel').set({active:true, till: now()+3600000}); toast('Колесо запущено'); };
+  $('a-wheel-off').onclick = ()=>{ db.ref('meta/wheel').set({active:false}); toast('Колесо остановлено'); };
+  $('a-padd').onclick = addPromo;
+  $('a-reset').onclick = fullReset;
+}
+function adminMoney(n, sign){
+  const amt = Math.abs(Number($('a-amt').value)||0);
+  if (amt<=0) return toast('Укажи сумму');
+  db.ref('players/'+n+'/money').transaction(v=> Math.max(0, (Number(v)||0) + sign*amt));
+  toast((sign>0?'Выдано ':'Списано ')+fmt(amt)+' $ → '+n);
+}
+function adminBan(n){ db.ref('players/'+n+'/ban').set('forever'); toast(n+' забанен навсегда'); renderAdmin(); }
+function adminTban(n){
+  const mins = Number($('a-min').value)||5;
+  db.ref('players/'+n+'/ban').set({until: now()+mins*60000});
+  toast(n+' забанен на '+mins+' мин'); renderAdmin();
+}
+function adminUnban(n){ db.ref('players/'+n+'/ban').set(null); toast(n+' разбанен'); renderAdmin(); }
+function adminWipe(n){
+  if (!confirm('Обнулить аккаунт '+n+'?')) return;
+  db.ref('players/'+n+'/money').set(0);
+  db.ref('players/'+n+'/euro').set(0);
+  db.ref('players/'+n+'/rolls').set(0);
+  db.ref('players/'+n+'/best').set(0);
+  db.ref('players/'+n+'/upgrades').set({});
+  db.ref('players/'+n+'/arts').set([]);
+  db.ref('players/'+n+'/rebirth').set(0);
+  db.ref('players/'+n+'/promoUsed').set({});
+  toast('Аккаунт '+n+' обнулён'); renderAdmin();
+}
+function toggleEvent(k){
+  const on = evOn(k);
+  if (on) db.ref('meta/events/'+k).set(0);
+  else db.ref('meta/events/'+k).set(now() + EVENTS_DEF[k].min*60000);
+  setTimeout(renderAdmin, 500);
+}
+function addPromo(){
+  const code = ($('a-pcode').value||'').trim().toUpperCase();
+  const val = Math.floor(Number($('a-pval').value)||0);
+  if (!code || val<=0) return toast('Код и сумма обязательны');
+  db.ref('meta/promos/'+code.replace(/[.#$/\[\]]/g,'_')).set(val);
+  PROMOS[code] = val;
+  db.ref('meta/promos').once('value').then(s=>{
+    if (s.exists()){
+      Object.keys(s.val()).forEach(k=>{ if (!(k in PROMOS)) PROMOS[k] = s.val()[k]; });
+    }
+  });
+  toast('Промокод добавлен'); renderAdmin();
+}
+function fullReset(){
+  const v = ($('a-reset-inp').value||'').trim();
+  if (v !== 'СБРОС') return toast('Напиши слово СБРОС для подтверждения');
+  db.ref('players').remove();
+  db.ref('meta/duel').set({status:'none'});
+  db.ref('meta/reset').set(Date.now());
+  toast('Полный сброс выполнен');
+}
+if (db) db.ref('meta/promos').on('value', s=>{
+  if (s.exists()){
+    Object.keys(s.val()).forEach(k=>{ PROMOS[k] = s.val()[k]; });
+  }
+});
+
+/* ---------- тема ---------- */
+function applyTheme(){
+  const th = THEMES.find(t=>t.id===(S&&S.theme)) || THEMES[0];
+  document.body.style.background =
+    th.id==='night' ? 'radial-gradient(120% 90% at 20% 0%,#0a0a2a 0%,#08081f 45%,#020208 100%)' :
+    th.id==='magma' ? 'radial-gradient(120% 90% at 20% 0%,#3a1010 0%,#280a08 45%,#120404 100%)' :
+    th.id==='sky'   ? 'radial-gradient(120% 90% at 20% 0%,#0c2a4a 0%,#0a1f38 45%,#050d1a 100%)' :
+    'radial-gradient(120% 90% at 20% 0%,#1b1650 0%,#141233 40%,#0a0616 100%)';
+}
+
+/* ---------- фон ---------- */
+(function bg(){
+  const bg = $('bg');
+  for (let i=0;i<90;i++){
+    const s = document.createElement('div'); s.className='star';
+    s.style.left = Math.random()*100+'%'; s.style.top = Math.random()*100+'%';
+    s.style.animationDelay = (Math.random()*3)+'s';
+    bg.appendChild(s);
+  }
+  const cols = [['#c8a24a','#8a6a1f'],['#7a5cc8','#3a2a7a'],['#4a8ac8','#1f4a7a'],['#c85a6a','#7a1f3a']];
+  for (let i=0;i<5;i++){
+    const p = document.createElement('div'); p.className='planet';
+    const sz = 60+Math.random()*140;
+    const cc = cols[i%cols.length];
+    p.style.width = sz+'px'; p.style.height = sz+'px';
+    p.style.background = 'radial-gradient(circle at 34% 30%,'+cc[0]+','+cc[1]+')';
+    p.style.left = Math.random()*90+'%'; p.style.top = Math.random()*85+'%';
+    p.style.opacity = '0.5';
+    p.style.animationDuration = (40+Math.random()*60)+'s';
+    bg.appendChild(p);
+  }
+})();
+
+/* ---------- кнопки панелей ---------- */
+document.querySelectorAll('.pclose').forEach(e=> e.onclick = ()=>$(e.dataset.close).classList.remove('show'));
+$('btn-switch').onclick = ()=>{ db.ref('players/'+myName).off(); localStorage.removeItem('rng_name'); myName=''; S=null; $('ban-screen').style.display='none'; $('screen-name').classList.add('show'); };
+
+$('btn-enter').onclick = ()=>{
+  if (!db) return toast('Нет связи с облаком — проверь интернет');
+  const n = ($('inp-name').value||'').trim();
+  if (n.length < 2) return toast('Имя от 2 символов');
+  enterGame(n);
+};
+
+/* ---------- авто-кликер ---------- */
+setInterval(()=>{
+  if (S && upgLvl('auto') && !banned()){
+    const t = now();
+    if (t - lastRoll >= rollCooldown()*2){ doRoll(); }
+  }
+}, 800);
+
+/* ---------- запуск ---------- */
+setInterval(()=>{
+  if (S){ checkBan(); }
+}, 10000);
+(function init(){
+  applyTheme();
+  renderTabs(); setTab('roll');
+  const saved = (!db) ? null : localStorage.getItem('rng_name');
+  if (saved){
+    db.ref('players/'+saved).once('value').then(s=>{
+      if (s.exists()) enterGame(saved);
+      else { $('screen-name').classList.add('show'); localStorage.removeItem('rng_name'); }
+    });
+  } else $('screen-name').classList.add('show');
+})();
+</script>
+</body>
+</html>
